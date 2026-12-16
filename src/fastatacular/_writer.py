@@ -10,7 +10,16 @@ from typing import IO, TYPE_CHECKING
 
 from fastatacular._compression import _KINDS, Compression, _check_compression, _DetachingText, _is_text_handle
 from fastatacular._models import SequenceEntry
-from fastatacular._parser import _MODULES, _RCSB_ID, _parse_header_line, _ParsedHeader, _split_kv
+from fastatacular._parser import (
+    _ENSEMBL_DESCRIPTION,
+    _ENSEMBL_GENE_SYMBOL,
+    _MODULES,
+    _RCSB_ID,
+    _bare_accession,
+    _parse_header_line,
+    _ParsedHeader,
+    _split_kv,
+)
 from fastatacular.errors import FastaError, FastaParseError, FastaWriteError
 
 if TYPE_CHECKING:
@@ -45,6 +54,41 @@ def _parse_raw_header(entry: SequenceEntry) -> _ParsedHeader | None:
         return None
 
 
+def _ensembl_run(entry: SequenceEntry) -> tuple[str, bool] | None:
+    """Return the Ensembl ``key:value`` run to write in place of ``pname``, or None.
+
+    An Ensembl ``pep`` header keeps its location, gene and transcript ids and biotypes
+    in ``key:value`` tokens that no field holds, so a rebuild takes them from
+    ``description`` (the text before its first ``KEY=``) and sets ``gene_symbol:`` and
+    ``description:`` from ``gname`` and ``pname``. The bool says whether ``gene_symbol:``
+    now carries ``gname``, so ``GN=`` is not written as well.
+
+    None (use the general rule) for any other identifier, for an entry with no
+    ``description``, and for a header with no ``description:`` field whose ``pname`` is
+    still the whole run.
+    """
+    bare = _bare_accession(entry.identifier)
+    if bare is None or bare[1] != "ensembl" or not entry.description:
+        return None
+    first_key, _ = _split_kv(entry.description)
+    run = (entry.description[:first_key] if first_key is not None else entry.description).strip()
+    if not run or entry.pname == run:
+        return None
+    if m := _ENSEMBL_DESCRIPTION.search(run):
+        run = run[: m.start()].rstrip()
+    gname_written = False
+    if m := _ENSEMBL_GENE_SYMBOL.search(run):
+        if entry.gname is not None and not _has_whitespace(entry.gname):
+            run = f"{run[: m.start('gname')]}{entry.gname}{run[m.end('gname') :]}"
+            gname_written = True
+        else:
+            # No gname, or one gene_symbol: cannot hold: drop the token (GN= writes it).
+            run = f"{run[: m.start()].rstrip()} {run[m.end() :].lstrip()}".strip()
+    if entry.pname:
+        run = f"{run} description:{entry.pname}".lstrip()
+    return (run, gname_written) if run else None
+
+
 def _build_header_line(entry: SequenceEntry) -> tuple[str, bool]:
     """Reconstruct a FASTA description line for ``entry``.
 
@@ -73,7 +117,13 @@ def _build_header_line(entry: SequenceEntry) -> tuple[str, bool]:
 
     parts: list[str] = [entry.identifier]
     desc_extra: dict[str, str] = {}
-    if entry.pname:
+    ensembl = _ensembl_run(entry)
+    if ensembl is not None:
+        parts.append(ensembl[0])
+        if description:
+            for key, value in _split_kv(description)[1]:
+                desc_extra.setdefault(key, value)
+    elif entry.pname:
         parts.append(entry.pname)
     elif description:
         first_key, pairs = _split_kv(description)
@@ -87,7 +137,7 @@ def _build_header_line(entry: SequenceEntry) -> tuple[str, bool]:
         parts.append(f"OS={entry.os_name}")
     if entry.ncbi_tax_id is not None:
         parts.append(f"OX={entry.ncbi_tax_id}")
-    if entry.gname is not None:
+    if entry.gname is not None and not (ensembl is not None and ensembl[1]):
         parts.append(f"GN={entry.gname}")
     if entry.pe is not None:
         parts.append(f"PE={entry.pe}")

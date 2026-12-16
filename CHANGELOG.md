@@ -58,6 +58,21 @@ All notable changes to this project will be documented in this file.
   is left out of this patch.
   Anyone who read `pname` from an Ensembl `pep` file gets the protein name instead of the
   whole header text from now on.
+- Editing any header field of an Ensembl `pep` entry (`dataclasses.replace(entry,
+  gname=...)`, `pe=`, `pname=`, ...) rebuilt its header without the location, the gene
+  and transcript ids and the biotypes (`scaffold:…`, `gene:ENSG…`, `transcript:ENST…`,
+  `gene_biotype:`, `transcript_biotype:`), because no field holds them and, since the
+  `description:` change above, `pname` no longer carried them either. 1.5.1 kept them. A
+  rebuilt Ensembl header now writes that `key:value` run back from `description`, with
+  `gene_symbol:` set from `gname` and `description:` from `pname`; a `gname` holding
+  whitespace, which `gene_symbol:` cannot carry, is written as `GN=` instead. A new
+  `pname` on a header that had no `description:` field is written as `description:`, so
+  it reads back as the name. Unedited entries are still written byte for byte as read.
+- An Ensembl header with a `KEY=value` token after `description:` put that token in
+  `pname` (`description:hemoglobin alpha 1 GN=OTHER` gave the `pname` `hemoglobin alpha 1
+  GN=OTHER`), and the entry then raised `FastaWriteError` after any edit. `description:`
+  and `gene_symbol:` are now read from the text before the first `KEY=`, as `pname` is for
+  every other header, so `pname` is `hemoglobin alpha 1`.
 
 ### Documentation
 

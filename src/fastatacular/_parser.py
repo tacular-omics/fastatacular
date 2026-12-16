@@ -156,7 +156,9 @@ _BARE_ID_KINDS = ((_NCBI_ACC, "ncbi"), (_ENSEMBL_ACC, "ensembl"), (_UNIREF_ID, "
 # not ``KEY=value``, so ``_split_kv`` does not see these tokens.
 _ENSEMBL_GENE_SYMBOL = re.compile(r"(?:^|(?<=\s))gene_symbol:(?P<gname>\S+)")
 
-# ``description:...`` in an Ensembl ``pep`` header, which runs to the end of the line.
+# ``description:...`` in an Ensembl ``pep`` header, which runs to the end of the line
+# (or to the first ``KEY=`` token: it is searched in the text before that, see
+# ``_read_database_conventions``).
 # Ensembl's dumper builds the attribute run as
 # ``qw/gene transcript gene_biotype transcript_biotype gene_symbol description/`` and sets
 # ``$attributes{description} = $gene->description if $gene->description``
@@ -342,10 +344,11 @@ def _read_database_conventions(header: _ParsedHeader, kind: str) -> None:
       ``description:`` token, which Ensembl's dumper fills from ``$gene->description`` --
       a gene description, suffix and all, and the only name text in the header; Ensembl
       does not call it a protein name. ``gene:`` and ``transcript:`` hold Ensembl gene and
-      transcript ids, which no field takes, and stay in ``description`` only. A header
-      with no ``description:`` keeps the general rule, so its ``pname`` is the whole
-      ``key:value`` run: the documented ``pep`` fields hold no name, and writing one back
-      would need the writer to emit ``description:`` too.
+      transcript ids, which no field takes, and stay in ``description`` only (a rebuilt
+      header takes them back from there, see ``_writer._ensembl_run``). Both are read
+      from the ``key:value`` run, the text before the first ``KEY=``. A header with no
+      ``description:`` keeps the general rule, so its ``pname`` is the whole
+      ``key:value`` run: the documented ``pep`` fields hold no name.
     - ``uniref``: nothing. ``Tax=`` and ``TaxID=`` are "the lowest common taxon shared by
       all UniRef cluster members", not the organism of the sequence the entry carries, so
       they stay in ``extra`` beside ``n=`` (cluster size) and ``RepID=`` (the
@@ -354,9 +357,12 @@ def _read_database_conventions(header: _ParsedHeader, kind: str) -> None:
     An explicit UniProt key wins over all of these.
     """
     if kind == "ensembl":
-        if header.gname is None and (m := _ENSEMBL_GENE_SYMBOL.search(header.description or "")):
+        # Read the ``key:value`` run only, which is ``pname`` at this point (the text
+        # before the first ``KEY=``), so a ``KEY=`` token never lands in ``pname``.
+        run = header.pname or ""
+        if header.gname is None and (m := _ENSEMBL_GENE_SYMBOL.search(run)):
             header.gname = m["gname"]
-        if name := _ENSEMBL_DESCRIPTION.search(header.description or ""):
+        if name := _ENSEMBL_DESCRIPTION.search(run):
             header.pname = name["pname"]
     elif kind == "ncbi":
         if header.os_name is None and header.pname and (m := _NCBI_ORGANISM.search(header.pname)):

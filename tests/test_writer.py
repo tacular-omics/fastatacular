@@ -385,3 +385,76 @@ def test_whitespace_in_sequence_raises(ch):
 
 def test_empty_sequence_is_written_as_header_only():
     assert _write_str([SequenceEntry(identifier="x", sequence="")]) == ">x\n"
+
+
+# --------------------------------------------- Ensembl rebuild keeps its key:value run
+
+_IGKV5_2 = Path(__file__).parent / "reference" / "ensembl_pep_igkv5_2.fasta"
+_IGKV5_2_RUN = (
+    "pep scaffold:GRCh38:HG2290_PATCH:6058:6610:1 gene:ENSG00000282172.1 transcript:ENST00000632585.1 "
+    "gene_biotype:IG_V_gene transcript_biotype:IG_V_gene"
+)
+_IGKV5_2_NAME = "immunoglobulin kappa variable 5-2 [Source:HGNC Symbol;Acc:HGNC:5835]"
+
+
+@pytest.mark.parametrize(
+    ("change", "expected"),
+    [
+        ({"gname": "EDITED"}, f"{_IGKV5_2_RUN} gene_symbol:EDITED description:{_IGKV5_2_NAME}"),
+        ({"pe": 1}, f"{_IGKV5_2_RUN} gene_symbol:IGKV5-2 description:{_IGKV5_2_NAME} PE=1"),
+        ({"pname": "New name"}, f"{_IGKV5_2_RUN} gene_symbol:IGKV5-2 description:New name"),
+        ({"gname": None}, f"{_IGKV5_2_RUN} description:{_IGKV5_2_NAME}"),
+        ({"gname": "TWO WORDS"}, f"{_IGKV5_2_RUN} description:{_IGKV5_2_NAME} GN=TWO WORDS"),
+    ],
+)
+def test_ensembl_rebuild_keeps_the_key_value_run(change, expected):
+    """An edited Ensembl entry keeps its location, gene and transcript ids and biotypes.
+
+    No field holds them, so the rebuild takes them from ``description`` and writes
+    ``gene_symbol:`` and ``description:`` from ``gname`` and ``pname``.
+    """
+    (entry,) = read_fasta(_IGKV5_2)
+    edited = dataclasses.replace(entry, **change)
+    out = _write_str([edited], line_width=0)
+    assert out.splitlines()[0] == f">ENSP00000487796.1 {expected}"
+    (back,) = read_fasta(io.StringIO(out))
+    for name in ("identifier", "accession", "pname", "gname", "pe"):
+        assert getattr(back, name) == getattr(edited, name), name
+
+
+def test_ensembl_rebuild_names_a_header_that_had_no_description_field():
+    """A new ``pname`` on a header with no ``description:`` is written as ``description:``."""
+    header = (
+        ">ENSP00000322421.5 pep chromosome:GRCh38:16:176680:177522:1 gene:ENSG00000206172.8 "
+        "transcript:ENST00000320868.9 gene_biotype:protein_coding gene_symbol:HBA1"
+    )
+    (entry,) = read_fasta(io.StringIO(f"{header}\nMVLS\n"))
+    out = _write_str([dataclasses.replace(entry, pname="hemoglobin subunit alpha 1")], line_width=0)
+    assert out.splitlines()[0] == f"{header} description:hemoglobin subunit alpha 1"
+    (back,) = read_fasta(io.StringIO(out))
+    assert (back.pname, back.gname) == ("hemoglobin subunit alpha 1", "HBA1")
+
+
+def test_ensembl_rebuild_without_description_field_keeps_pname_as_the_run():
+    """With no ``description:`` field, ``pname`` is the run itself and is written as it is."""
+    header = ">ENSP00000322421.5 pep chromosome:GRCh38:16:176680:177522:1 gene:ENSG00000206172.8 gene_symbol:HBA1"
+    (entry,) = read_fasta(io.StringIO(f"{header}\nMVLS\n"))
+    out = _write_str([dataclasses.replace(entry, pe=1)], line_width=0)
+    assert out.splitlines()[0] == f"{header} GN=HBA1 PE=1"
+    (back,) = read_fasta(io.StringIO(out))
+    assert (back.pname, back.gname, back.pe) == (entry.pname, "HBA1", 1)
+
+
+def test_ensembl_rebuild_keeps_key_pairs_of_a_hand_built_description():
+    """A ``KEY=value`` pair in a hand-built ``description`` that no field covers is still written."""
+    entry = SequenceEntry(
+        identifier="ENSP00000322421.5",
+        sequence="MVLS",
+        description="pep gene_symbol:HBA1 description:hemoglobin alpha 1 SRC=manual",
+        pname="hemoglobin alpha 1",
+        gname="HBA1",
+    )
+    out = _write_str([entry], line_width=0)
+    assert out.splitlines()[0] == ">ENSP00000322421.5 pep gene_symbol:HBA1 description:hemoglobin alpha 1 SRC=manual"
+    (back,) = read_fasta(io.StringIO(out))
+    assert (back.pname, back.gname, back.extra) == ("hemoglobin alpha 1", "HBA1", {"SRC": "manual"})
