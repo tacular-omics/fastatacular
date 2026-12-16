@@ -86,6 +86,10 @@ All notable changes to this project will be documented in this file.
   `_parse_header_line` docstrings now state this and show the one-line split. No
   behaviour or API change.
 
+### Tests
+
+- Check the error messages and hints for nine more invalid records and header edits in `from_records`.
+
 ## [1.5.1] (2026-11-16)
 
 ### Fixed

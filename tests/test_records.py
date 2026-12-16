@@ -451,6 +451,48 @@ def test_from_records_bad_values(record: dict[str, object], match: str) -> None:
     assert info.value.index == 1
 
 
+def _edited_ensembl_record() -> dict[str, object]:
+    header = (
+        ">ENSP00000487796.1 pep scaffold:GRCh38:HG2290_PATCH:6058:6610:1 gene:ENSG00000282172.1 "
+        "transcript:ENST00000632585.1 gene_biotype:IG_V_gene transcript_biotype:IG_V_gene "
+        "gene_symbol:IGKV5-2 description:immunoglobulin kappa variable 5-2 [Source:HGNC Symbol;Acc:HGNC:5835]"
+    )
+    [entry] = read_fasta(io.StringIO(f"{header}\nMK\n"))
+    return entry.to_record() | {"gname": "NEW"}
+
+
+@pytest.mark.parametrize(
+    ("record", "match", "hint"),
+    [
+        ({"identifier": []}, "identifier must be a str", None),
+        ({"identifier": "a", "extra": 42}, "extra must be space-separated KEY=value pairs or a dict", None),
+        ({"identifier": "a", "extra": "XX=a XX=b"}, "extra must be pairs with distinct keys", None),
+        (
+            {"raw_header": "a", "gname": "a", "extra": "GN=b"},
+            "GN= is set both in extra and in its typed column",
+            "Set GN= in one place",
+        ),
+        (
+            _edited_ensembl_record(),
+            "would not read back as written in description",
+            "Remove 'KEY=' text and leading/trailing whitespace from the field",
+        ),
+        ({"raw_header": " "}, "raw_header ' ' is not a FASTA header", "Clear raw_header"),
+        ({"prefix": "sp"}, "prefix/entry_name without an accession", "Set accession or identifier"),
+        (
+            {"accession": "a|b"},
+            "prefix/accession/entry_name (None, 'a|b', None) do not form an identifier that reads back the same",
+            "Set the identifier column and clear prefix/accession/entry_name",
+        ),
+        ({"raw_header": "a b\nc"}, r"header '>a b\nc' contains a line break", "A FASTA header is one line"),
+    ],
+)
+def test_from_records_refusal_hints(record: dict[str, object], match: str, hint: str | None) -> None:
+    with pytest.raises(FastaWriteError, match=re.escape(match)) as info:
+        from_records([record])
+    assert info.value.hint == hint
+
+
 def test_from_records_pandas_round_trip() -> None:
     pd = pytest.importorskip("pandas")
     entries = read_fasta(io.StringIO(ROUND_TRIP))
