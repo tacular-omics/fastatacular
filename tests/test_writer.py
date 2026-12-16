@@ -433,3 +433,28 @@ def test_ensembl_rebuild_names_a_header_that_had_no_description_field():
     assert out.splitlines()[0] == f"{header} description:hemoglobin subunit alpha 1"
     (back,) = read_fasta(io.StringIO(out))
     assert (back.pname, back.gname) == ("hemoglobin subunit alpha 1", "HBA1")
+
+
+def test_ensembl_rebuild_without_description_field_keeps_pname_as_the_run():
+    """With no ``description:`` field, ``pname`` is the run itself and is written as it is."""
+    header = ">ENSP00000322421.5 pep chromosome:GRCh38:16:176680:177522:1 gene:ENSG00000206172.8 gene_symbol:HBA1"
+    (entry,) = read_fasta(io.StringIO(f"{header}\nMVLS\n"))
+    out = _write_str([dataclasses.replace(entry, pe=1)], line_width=0)
+    assert out.splitlines()[0] == f"{header} GN=HBA1 PE=1"
+    (back,) = read_fasta(io.StringIO(out))
+    assert (back.pname, back.gname, back.pe) == (entry.pname, "HBA1", 1)
+
+
+def test_ensembl_rebuild_keeps_key_pairs_of_a_hand_built_description():
+    """A ``KEY=value`` pair in a hand-built ``description`` that no field covers is still written."""
+    entry = SequenceEntry(
+        identifier="ENSP00000322421.5",
+        sequence="MVLS",
+        description="pep gene_symbol:HBA1 description:hemoglobin alpha 1 SRC=manual",
+        pname="hemoglobin alpha 1",
+        gname="HBA1",
+    )
+    out = _write_str([entry], line_width=0)
+    assert out.splitlines()[0] == ">ENSP00000322421.5 pep gene_symbol:HBA1 description:hemoglobin alpha 1 SRC=manual"
+    (back,) = read_fasta(io.StringIO(out))
+    assert (back.pname, back.gname, back.extra) == ("hemoglobin alpha 1", "HBA1", {"SRC": "manual"})
