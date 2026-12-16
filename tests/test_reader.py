@@ -623,3 +623,11 @@ def test_ensembl_pep_pname_is_the_description_field() -> None:
     # description still holds the whole line after the identifier.
     assert entry.description is not None
     assert entry.description.startswith("pep scaffold:GRCh38:HG2290_PATCH:6058:6610:1")
+
+
+def test_ensembl_description_field_stops_at_a_key_token():
+    """``description:`` is read from the ``key:value`` run only, so a ``KEY=`` after it stays out of ``pname``."""
+    header = ">ENSP00000322421.5 pep gene_symbol:HBA1 description:hemoglobin alpha 1 GN=OTHER"
+    (entry,) = read_fasta(io.StringIO(f"{header}\nMVLS\n"))
+    assert entry.pname == "hemoglobin alpha 1"
+    assert entry.gname == "OTHER"  # an explicit GN= still wins over gene_symbol:

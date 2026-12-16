@@ -166,7 +166,7 @@ Exported from `fastatacular` (`__all__`):
   first `KEY=` whatever the database; a bracket holding `=` is an NCBI qualifier, not an
   organism. `ensembl` takes `gname` from `gene_symbol:` and `pname` from `description:`,
   which Ensembl's dumper fills from `$gene->description` (`gene:`/`transcript:` are ids,
-  which no field takes; a header with no `description:` keeps the general `pname` rule).
+  which no field takes, so `_writer._ensembl_run` writes them back from `description` on a rebuild; a header with no `description:` keeps the general `pname` rule).
   `uniref` keeps `Tax=`/`TaxID=` in `extra` beside `n=`/`RepID=`: they are the cluster's
   lowest common taxon, not this sequence's organism. An explicit `OS=`/`OX=`/`GN=`
   always wins, and a key it leaves unused stays in `extra`. Nothing is guessed from free
