@@ -204,7 +204,10 @@ Only what each format defines is parsed, and an explicit UniProt key always wins
   protein name); `gene:` and
   `transcript:` are Ensembl ids, which no field takes, and Ensembl `pep` headers name no
   organism. A header with no `description:` field keeps the general rule, so its `pname`
-  is the whole `key:value` run.
+  is the whole `key:value` run. Both fields are read from the text before the first `KEY=`. When an
+  edited entry's header is rebuilt, the `key:value` run is written back from
+  `description`, with `gene_symbol:` and `description:` set from `gname` and `pname`, so the
+  location and the gene and transcript ids are kept.
 - UniRef: `UniRef50_`, `UniRef90_` and `UniRef100_` clusters. The cluster size (`n=`) and
   the representative member (`RepID=`) stay in `extra`.
 - UniParc proteomes: a header for a set of paralogous genes puts a **list** in several
