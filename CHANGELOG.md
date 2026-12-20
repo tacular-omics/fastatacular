@@ -88,7 +88,7 @@ All notable changes to this project will be documented in this file.
 
 ### Tests
 
-- Check the error messages and hints for nine more invalid records and header edits in `from_records`.
+- Check the error messages and hints for nine more invalid records and header edits in `from_records` (#88, by @hunkyukang).
 
 ## [1.5.1] (2026-11-16)
 
