@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.5.2] (2026-12-19)
+
 ### Fixed
 
 - A UniRef header's `Tax=` and `TaxID=` were read into `os_name` and `ncbi_tax_id`, the
